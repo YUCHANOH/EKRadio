@@ -1,17 +1,6 @@
 import AVFoundation
 import SwiftUI
 
-struct Channel: Codable, Identifiable, Equatable {
-    var id = UUID().uuidString
-    var name = ""
-    var freq = ""
-    var genre = "Variety"
-    var source = ""  // "https://…" 또는 방송사가 주소를 발급하는 채널은 "kbs:21" 형태
-    var on = true
-
-    var title: String { "\(name) \(freq)".trimmed }
-}
-
 let support = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support")
 let channelFile = support.appending(path: "EKRadio/channels.json")
 // 맥에서 유로트럭 2가 쓰는 폴더. 이 안에서 라디오와 관련된 것:
@@ -38,8 +27,11 @@ final class Radio: ObservableObject {
     private static let radioHint = "게임하는 동안 켜 두세요. 이 창을 닫으면 함께 꺼집니다."
     private let player = AVPlayer()
     private var playerWatch: [NSKeyValueObservation] = []
-    private var relay: Process?
-    private let installQueue = DispatchQueue(label: "install")  // 목록 파일을 동시에 고치지 않도록 한 줄로
+    private lazy var relay = Relay(
+        ffmpeg: Bundle.main.url(forAuxiliaryExecutable: "ffmpeg")!,
+        channel: { id in DispatchQueue.main.sync { self.channels.first { $0.id == id } } },
+        note: { text in DispatchQueue.main.async { if self.running { self.radioNote = text }; self.write(text) } },
+        detail: { text in DispatchQueue.main.async { self.write(text) } })
 
     init() {
         channels = Self.load(channelFile) ?? Self.load(defaultChannelFile)!
@@ -58,7 +50,7 @@ final class Radio: ObservableObject {
             gameNote = "채널을 저장하지 못했습니다: \(error.localizedDescription)"
             return
         }
-        if installed { updateGame("install", done: "변경한 채널을 게임에 반영했습니다.") }
+        if installed { updateGame(install: true, done: "변경한 채널을 게임에 반영했습니다.") }
     }
 
     func write(_ text: String) {
@@ -82,57 +74,30 @@ final class Radio: ObservableObject {
     func resetChannels() { channels = Self.load(defaultChannelFile)! }
 
     func refreshInstalled() {
-        installed = (try? String(contentsOf: gameList, encoding: .utf8))?.contains("\"http://127.0.0.1:18951/") ?? false
+        installed = (try? String(contentsOf: gameList, encoding: .utf8))?.contains("\"\(relayAddress)") ?? false
     }
 
-    private func python(_ arguments: [String], output: Pipe) -> Process {
-        let p = Process()
-        p.executableURL = URL(filePath: "/usr/bin/python3")
-        p.arguments = [Bundle.main.path(forResource: "radio_kr", ofType: "py")!] + arguments
-        // Finder에서 연 앱에는 Homebrew 경로가 없어 ffmpeg를 찾지 못한다.
-        p.environment = ProcessInfo.processInfo.environment.merging(
-            ["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"]) { $1 }
-        p.standardOutput = output
-        p.standardError = output
-        return p
-    }
-
-    /// 끝날 때까지 기다렸다가 출력을 돌려준다. 메인 스레드에서 부르지 말 것.
-    private func run(_ arguments: String...) -> String {
-        let output = Pipe()
-        let p = python(arguments, output: output)
-        do { try p.run() } catch { return error.localizedDescription }
-        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        p.waitUntilExit()
-        return text.trimmed
-    }
-
-    func updateGame(_ command: String, done: String) {
-        installed = command == "install"  // 끝나기 전에 채널을 바꿔도 이어서 반영되도록 먼저 표시. 결과는 아래에서 다시 확인
-        gameNote = "게임에 반영하는 중…"
-        let folder = gameFolder.path
-        installQueue.async {
-            let error = self.run(command, folder)
-            DispatchQueue.main.async {
-                self.refreshInstalled()
-                let gameOpen = NSWorkspace.shared.runningApplications.contains { $0.executableURL?.lastPathComponent == "eurotrucks2" }
-                self.gameNote = error.isEmpty ? done + (gameOpen ? " 게임을 다시 시작해야 보입니다." : "") : error.lastLine
-                self.write(error.isEmpty ? done : error)
-            }
-        }
+    func updateGame(install: Bool, done: String) {
+        do {
+            try EKRadio.updateGame(gameFolder, install ? channels.filter(\.on) : [])
+            let gameOpen = NSWorkspace.shared.runningApplications.contains { $0.executableURL?.lastPathComponent == "eurotrucks2" }
+            gameNote = done + (gameOpen ? " 게임을 다시 시작해야 보입니다." : "")
+        } catch { gameNote = error.localizedDescription }
+        refreshInstalled()
+        write(gameNote)
     }
 
     func listen(_ channel: Channel) {
         stopListening()
         listening = channel.id
         DispatchQueue.global().async {
-            let result = self.run("url", channel.id)
+            let result = Result { try resolve(channel.source) }
             DispatchQueue.main.async {
                 guard self.listening == channel.id else { return }  // 기다리는 사이 다른 채널을 고름
-                guard result.hasPrefix("http"), let url = URL(string: result) else {
-                    return self.failListening(result.lastLine)
+                let item: AVPlayerItem
+                do { item = AVPlayerItem(url: try result.get()) } catch {
+                    return self.failListening("\(channel.title): 방송 주소를 받지 못했습니다. \(error.localizedDescription)")
                 }
-                let item = AVPlayerItem(url: url)
                 self.playerWatch = [
                     item.observe(\.status) { item, _ in
                         guard item.status == .failed else { return }
@@ -163,36 +128,20 @@ final class Radio: ObservableObject {
     }
 
     func start() {
-        let output = Pipe()
-        let p = python(["serve"], output: output)
-        p.standardInput = Pipe()  // 앱이 꺼지면 닫혀서 중계기도 함께 꺼진다
-        output.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
-            if data.isEmpty { handle.readabilityHandler = nil; return }
-            let text = String(decoding: data, as: UTF8.self)
-            DispatchQueue.main.async {
-                self.radioNote = text.lastLine
-                self.write(text)
-            }
-        }
-        p.terminationHandler = { _ in DispatchQueue.main.async { self.running = false } }
         do {
-            try p.run()
-            relay = p
+            try relay.start()
             running = true
+            radioNote = "준비됐습니다. 게임 라디오에서 채널을 고르세요."
         } catch { radioNote = error.localizedDescription }
+        write(radioNote)
     }
 
     func stop() {
-        relay?.terminate()
+        relay.stop()
+        running = false
         radioNote = Self.radioHint
         write("라디오를 껐습니다.")
     }
-}
-
-extension String {
-    var lastLine: String { split(separator: "\n").last.map(String.init) ?? "" }
-    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
 struct ContentView: View {
@@ -214,9 +163,9 @@ struct ContentView: View {
                 }
                 LabeledContent {
                     if radio.installed {
-                        Button("삭제") { radio.updateGame("uninstall", done: "게임에서 한국 라디오를 뺐습니다.") }
+                        Button("삭제") { radio.updateGame(install: false, done: "게임에서 한국 라디오를 뺐습니다.") }
                     } else {
-                        Button("설치") { radio.updateGame("install", done: "게임 라디오 목록에 넣었습니다.") }
+                        Button("설치") { radio.updateGame(install: true, done: "게임 라디오 목록에 넣었습니다.") }
                     }
                 } label: {
                     Label(radio.installed ? "게임에 설치됨" : "게임에 설치 안 됨", systemImage: radio.installed ? "checkmark.circle" : "circle.dashed")

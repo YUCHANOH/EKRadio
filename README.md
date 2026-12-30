@@ -10,33 +10,42 @@
 
 KBS 1라디오 · 해피FM · 3라디오 · 클래식FM · 쿨FM, MBC 표준FM · FM4U, SBS 파워FM · 러브FM, CBS 표준FM · 음악FM, TBS FM · eFM, EBS FM, YTN 라디오, 국악방송. 인터넷 방송 주소가 있으면 직접 추가할 수도 있습니다.
 
-## 만들기
+## 설치
 
-macOS 14 이상, Xcode 명령어 도구, ffmpeg가 필요합니다.
+macOS 14 이상이면 인텔과 애플 실리콘 모두 됩니다. 따로 설치할 프로그램은 없습니다.
 
-```bash
-xcode-select --install
-brew install ffmpeg
-./build.sh
-```
+1. `EKRadio-<버전>.pkg`를 더블클릭하고 안내대로 설치합니다.
+2. 애플 인증을 받지 않은 프로그램이라 막히면 **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 누릅니다.
+
+지우려면 EKRadio에서 **삭제**를 누른 뒤 응용 프로그램 폴더의 앱을 휴지통으로 옮깁니다.
 
 ## 사용법
 
-1. `EKRadio.app`을 열고 **설치**를 누르면 게임 라디오 목록에 채널이 들어갑니다.
-2. **시작**을 누르고 게임하는 동안 켜 둡니다. 창을 닫으면 꺼집니다.
-3. 게임의 라디오 화면에서 한국 방송(`KO`)을 고릅니다.
+1. 유로트럭을 한 번 실행해 라디오를 연 뒤 게임을 끕니다. (이미 라디오를 써 봤다면 건너뜁니다.)
+2. EKRadio를 열고 **설치**를 누르면 게임 라디오 목록에 채널이 들어갑니다.
+3. **시작**을 누르고 게임하는 동안 켜 둡니다. 창을 닫으면 꺼집니다.
+4. 게임의 라디오 화면에서 한국 방송(`KO`)을 고릅니다.
 
 게임을 켠 채로 설치하거나 채널을 바꿨다면 게임을 다시 시작해야 보입니다.
 
+## 직접 빌드하기
+
+Xcode 명령어 도구(`xcode-select --install`)만 있으면 됩니다. 처음 한 번은 ffmpeg와 LAME 소스(약 15MB)를 받아 빌드합니다.
+
+```bash
+./build.sh   # build/EKRadio.app 과 build/EKRadio-<버전>.pkg
+./test.sh    # 테스트
+```
+
 ## 작동 방식
 
-- 방송사 주소는 자주 만료되고 형식도 제각각이라, 앱이 켜져 있는 동안 `radio_kr.py`가 그때그때 새 주소를 받아 MP3로 바꾼 뒤 `127.0.0.1:18951`로 게임에 넘겨줍니다.
+- 방송사 주소는 자주 만료되고 형식도 제각각이라, 앱이 켜져 있는 동안 그때그때 새 주소를 받아 MP3로 바꾼 뒤 `127.0.0.1:18951`로 게임에 넘겨줍니다.
 - 유로트럭 폴더의 `live_streams.sii`에 채널을 넣고 뺍니다. 처음 고칠 때 원본을 `live_streams.sii.bak`으로 남깁니다.
 - 맥 기본 폴더는 `~/Library/Application Support/Euro Truck Simulator 2`이고, 앱에서 바꿀 수 있습니다.
 - 앱에서 고친 채널은 `~/Library/Application Support/EKRadio/channels.json`에 저장됩니다.
 
-테스트: `python3 test_radio_kr.py`
-
 ## 알림
 
 개인 청취용 비공식 앱이며 SCS Software나 방송사와 관련이 없습니다. 방송 내용과 로고의 권리는 각 방송사에 있습니다.
+
+앱에는 [FFmpeg](https://ffmpeg.org)(LGPL 2.1 이상)와 [LAME](https://lame.sourceforge.io)(LGPL)이 들어 있습니다. 빌드 방법은 `build-ffmpeg.sh`에, 라이선스 전문은 앱의 `Contents/Resources/licenses`에 있습니다.

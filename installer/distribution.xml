@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>EKRadio - ETS2 Korea Radio</title>
+  <welcome file="welcome.html"/>
+  <conclusion file="conclusion.html"/>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <volume-check><allowed-os-versions><os-version min="14.0"/></allowed-os-versions></volume-check>
+  <choices-outline><line choice="app"/></choices-outline>
+  <choice id="app" title="EKRadio"><pkg-ref id="local.ekradio.pkg"/></choice>
+  <pkg-ref id="local.ekradio.pkg" version="VERSION" onConclusion="none">component.pkg</pkg-ref>
+</installer-gui-script>
