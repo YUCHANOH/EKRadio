@@ -1,0 +1,32 @@
+# 윈도우용 설치 프로그램을 만들고 진짜 윈도우에서 시험합니다. 결과는 실행 화면의 Artifacts에서 받습니다.
+name: Windows
+on:
+  push:
+    paths: [windows/**, ffmpeg-common.sh, channels.json, logos/**, .github/workflows/windows.yml]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            build/ffmpeg.exe
+            build/licenses
+          key: ffmpeg-${{ hashFiles('ffmpeg-common.sh', 'windows/build-ffmpeg.sh') }}
+      - run: ./windows/build.ps1
+      - run: dotnet run --project windows/tests -- build/ffmpeg.exe https://m-aac.cbs.co.kr/mweb_cbs981/_definst_/cbs981.stream/playlist.m3u8
+      - run: ./windows/tests/ui.ps1 (Get-Item build/EKRadio-*-Setup.exe) build/screenshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: EKRadio-Windows
+          path: |
+            build/EKRadio-*-Setup.exe
+            build/screenshots

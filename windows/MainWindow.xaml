@@ -1,0 +1,118 @@
+<Window x:Class="EKRadio.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="EKRadio - ETS2 Korea Radio" Width="620" Height="860" MinWidth="520" MinHeight="460" WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14,8" />
+        </Style>
+        <Style x:Key="RowIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+            <Setter Property="DockPanel.Dock" Value="Left" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+        <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="7" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+    </Window.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="20,12,20,20">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,10">
+                <Button Content="GitHub" Click="OpenGitHub" ToolTip="개발자 GitHub 열기" />
+                <Button Content="로그" Click="OpenLog" ToolTip="로그 창 열기" Margin="8,0,0,0" />
+            </StackPanel>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <DockPanel Margin="0,6">
+                        <Button x:Name="RadioButton" Click="ToggleRadio" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                        <TextBlock x:Name="RadioIcon" Style="{StaticResource RowIcon}" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock x:Name="RadioTitle" />
+                            <TextBlock x:Name="RadioNote" Style="{StaticResource Note}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Margin="0,6">
+                        <Button x:Name="GameButton" Click="ToggleGame" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                        <TextBlock x:Name="GameIcon" Style="{StaticResource RowIcon}" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock x:Name="GameTitle" />
+                            <TextBlock x:Name="GameNote" Style="{StaticResource Note}" Text="유로트럭 라디오 목록에 아래에서 켠 채널을 넣습니다." />
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Margin="0,6">
+                        <Button Content="변경…" Click="ChooseFolder" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                        <Button x:Name="AutoButton" Content="자동 감지" Click="DetectFolder" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="&#xE8B7;" Style="{StaticResource RowIcon}" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock x:Name="FolderTitle" />
+                            <TextBlock x:Name="FolderPath" Style="{StaticResource Note}" />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+            <TextBlock Style="{StaticResource Note}" Margin="14,8,14,0">
+                윈도우 기본 위치: 문서\Euro Truck Simulator 2<LineBreak />live_streams.sii는 인터넷 라디오 목록, music 폴더는 게임에서 들을 내 음악 파일입니다.
+            </TextBlock>
+
+            <DockPanel Margin="0,18,0,8">
+                <Button Content="채널 추가" Click="AddChannel" DockPanel.Dock="Right" Margin="8,0,0,0" />
+                <Button Content="기본 채널로 되돌리기" Click="ResetChannels" DockPanel.Dock="Right" />
+                <TextBlock x:Name="ChannelCount" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+            <Border Style="{StaticResource Card}">
+                <ItemsControl x:Name="ChannelList" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,4">
+                                <CheckBox IsChecked="{Binding On}" Click="ToggleChannel" AutomationProperties.Name="{Binding Name}" MinWidth="0" VerticalAlignment="Center" />
+                                <!-- 남색 로고가 많아 다크 모드에서도 흰 바탕을 쓴다 -->
+                                <Border Background="White" CornerRadius="6" Width="72" Height="28" Margin="8,0,12,0">
+                                    <Grid>
+                                        <TextBlock Text="&#xEC05;" Foreground="Gray" HorizontalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Logo}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <Image Source="{Binding Logo, TargetNullValue={x:Null}}" Margin="5,4" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Grid>
+                                </Border>
+                                <Button Content="&#xE74D;" Click="DeleteChannel" Style="{StaticResource IconButton}" DockPanel.Dock="Right" ToolTip="삭제" AutomationProperties.Name="{Binding Name, StringFormat={}{0} 삭제}" />
+                                <Button Content="&#xE70F;" Click="EditChannel" Style="{StaticResource IconButton}" DockPanel.Dock="Right" ToolTip="수정" AutomationProperties.Name="{Binding Name, StringFormat={}{0} 수정}" />
+                                <Button Click="ToggleListening" DockPanel.Dock="Right">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                            <Setter Property="Content" Value="&#xE768;" />
+                                            <Setter Property="ToolTip" Value="듣기" />
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding Name, StringFormat={}{0} 듣기}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Listening}" Value="True">
+                                                    <Setter Property="Content" Value="&#xE71A;" />
+                                                    <Setter Property="ToolTip" Value="그만 듣기" />
+                                                    <Setter Property="AutomationProperties.Name" Value="{Binding Name, StringFormat={}{0} 그만 듣기}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <TextBlock Text="{Binding Freq}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

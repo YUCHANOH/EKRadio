@@ -2,7 +2,7 @@
 # build/EKRadio.app과 설치 프로그램 build/EKRadio-<버전>.pkg를 만듭니다. Xcode 명령어 도구가 필요합니다.
 set -e
 cd "${0:A:h}"
-VERSION=1.1
+VERSION=1.2
 [ -x build/ffmpeg ] || ./build-ffmpeg.sh
 APP="build/pkg/EKRadio.app"
 rm -rf build/pkg
@@ -39,6 +39,10 @@ plutil -replace 0.BundleIsRelocatable -bool NO build/component.plist
 pkgbuild --quiet --root build/pkg --component-plist build/component.plist --install-location /Applications \
   --identifier local.ekradio.pkg --version $VERSION build/component.pkg
 sed "s/VERSION/$VERSION/" installer/distribution.xml > build/distribution.xml
-productbuild --quiet --distribution build/distribution.xml --package-path build --resources installer build/EKRadio-$VERSION.pkg
+productbuild --quiet --distribution build/distribution.xml --package-path build --resources installer build/product.pkg
+# 만든 사람의 맥 계정 이름이 파일 소유자로 남지 않게 그 정보만 빼고 다시 묶는다.
+rm -rf build/flat && pkgutil --expand build/product.pkg build/flat && rm build/product.pkg
+(cd build/flat && xar --compression none --prop-exclude=user --prop-exclude=group --prop-exclude=uid --prop-exclude=gid -cf ../EKRadio-$VERSION.pkg *)
+rm -r build/flat
 rm -rf build/EKRadio.app && mv "$APP" build/ && rm -r build/pkg
 echo "완성: $PWD/build/EKRadio-$VERSION.pkg"

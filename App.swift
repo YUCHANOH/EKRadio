@@ -217,7 +217,10 @@ struct ContentView: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 500, minHeight: 460)
-        .toolbar { Button("로그", systemImage: "list.bullet.rectangle") { openWindow(id: "log") }.help("로그 창 열기") }
+        .toolbar {
+            Link("GitHub", destination: URL(string: "https://github.com/YUCHANOH")!).help("개발자 GitHub 열기")
+            Button("로그", systemImage: "list.bullet.rectangle") { openWindow(id: "log") }.help("로그 창 열기")
+        }
         .onDisappear { NSApp.terminate(nil) }  // 로그 창이 남아 있어도 이 창을 닫으면 라디오까지 끈다
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { radio.setGameFolder(url) }
