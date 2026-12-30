@@ -1,0 +1,18 @@
+[
+  {"id": "kbs-1radio", "name": "KBS 1라디오", "freq": "97.3", "genre": "News, Talk", "source": "kbs:21", "on": true},
+  {"id": "kbs-happyfm", "name": "KBS 해피FM", "freq": "106.1", "genre": "Variety", "source": "kbs:22", "on": true},
+  {"id": "kbs-3radio", "name": "KBS 3라디오", "freq": "104.9", "genre": "Talk", "source": "kbs:23", "on": true},
+  {"id": "kbs-classicfm", "name": "KBS 클래식FM", "freq": "93.1", "genre": "Classical", "source": "kbs:24", "on": true},
+  {"id": "kbs-coolfm", "name": "KBS 쿨FM", "freq": "89.1", "genre": "Pop", "source": "kbs:25", "on": true},
+  {"id": "mbc-fm", "name": "MBC 표준FM", "freq": "95.9", "genre": "News, Talk", "source": "mbc:sfm", "on": true},
+  {"id": "mbc-fm4u", "name": "MBC FM4U", "freq": "91.9", "genre": "Pop", "source": "mbc:mfm", "on": true},
+  {"id": "sbs-powerfm", "name": "SBS 파워FM", "freq": "107.7", "genre": "Pop", "source": "sbs:powerpc/powerfm", "on": true},
+  {"id": "sbs-lovefm", "name": "SBS 러브FM", "freq": "103.5", "genre": "Variety", "source": "sbs:lovepc/lovefm", "on": true},
+  {"id": "cbs-fm", "name": "CBS 표준FM", "freq": "98.1", "genre": "News, Talk", "source": "https://m-aac.cbs.co.kr/mweb_cbs981/_definst_/cbs981.stream/playlist.m3u8", "on": true},
+  {"id": "cbs-musicfm", "name": "CBS 음악FM", "freq": "93.9", "genre": "Adult Contemporary", "source": "https://m-aac.cbs.co.kr/mweb_cbs939/_definst_/cbs939.stream/playlist.m3u8", "on": true},
+  {"id": "tbs-fm", "name": "TBS FM", "freq": "95.1", "genre": "News, Talk", "source": "https://cdnfm.tbs.seoul.kr/tbs/_definst_/tbs_fm_web_360.smil/playlist.m3u8", "on": true},
+  {"id": "tbs-efm", "name": "TBS eFM", "freq": "101.3", "genre": "Variety", "source": "https://cdnefm.tbs.seoul.kr/tbs/_definst_/tbs_efm_web_360.smil/playlist.m3u8", "on": true},
+  {"id": "ebs-fm", "name": "EBS FM", "freq": "104.5", "genre": "Education", "source": "https://ebsonair.ebs.co.kr/fmradiofamilypc/familypc1m/playlist.m3u8", "on": true},
+  {"id": "ytn-radio", "name": "YTN 라디오", "freq": "94.5", "genre": "News", "source": "https://radiolive.ytn.co.kr/radio/_definst_/20211118_fmlive/playlist.m3u8", "on": true},
+  {"id": "gugak-fm", "name": "국악방송", "freq": "99.1", "genre": "Folk", "source": "https://mgugaklive.nowcdn.co.kr/gugakradio/gugakradio.stream/playlist.m3u8", "on": true}
+]

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#24406e"/><stop offset="1" stop-color="#0d1930"/></linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fa8e8"/><stop offset="1" stop-color="#274d86"/></linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g fill="none" stroke-width="30" stroke-linecap="round">
+    <path d="M262 436a150 150 0 0 1 0-176M204 478a226 226 0 0 1 0-260" stroke="#e5484d"/>
+    <path d="M762 436a150 150 0 0 0 0-176M820 478a226 226 0 0 0 0-260" stroke="#4c8dff"/>
+  </g>
+  <g fill="#f4f6fa">
+    <rect x="232" y="486" width="52" height="124" rx="18"/><rect x="740" y="486" width="52" height="124" rx="18"/>
+    <path d="M362 230h300a56 56 0 0 1 56 50l22 220v236a40 40 0 0 1-40 40H324a40 40 0 0 1-40-40V500l22-220a56 56 0 0 1 56-50z"/>
+  </g>
+  <path d="M376 312h272a26 26 0 0 1 26 23l13 125a22 22 0 0 1-22 24H359a22 22 0 0 1-22-24l13-125a26 26 0 0 1 26-23z" fill="url(#glass)"/>
+  <rect x="332" y="528" width="360" height="124" rx="22" fill="#14233f"/>
+  <g stroke="#dfe7f5" stroke-width="9" stroke-linecap="round"><path d="M364 556v40M396 556v22M428 556v22M460 556v40M492 556v22M524 556v22M556 556v40M588 556v22M620 556v22M652 556v40"/></g>
+  <path d="M572 544v92" stroke="#ff5a5f" stroke-width="13" stroke-linecap="round"/>
+  <g fill="#ffd76a"><rect x="316" y="686" width="86" height="42" rx="21"/><rect x="622" y="686" width="86" height="42" rx="21"/></g>
+  <rect x="430" y="692" width="164" height="30" rx="10" fill="#c3ccdc"/>
+  <g fill="#0a1222"><rect x="312" y="776" width="92" height="52" rx="16"/><rect x="620" y="776" width="92" height="52" rx="16"/></g>
+</svg>
