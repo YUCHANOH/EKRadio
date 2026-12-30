@@ -220,7 +220,7 @@ public partial class MainWindow : Window
         }
     }
 
-    void OpenGitHub(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://github.com/YUCHANOH") { UseShellExecute = true });
+    void OpenGitHub(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://github.com/YUCHANOH/EKRadio") { UseShellExecute = true });
 
     void OpenLog(object sender, RoutedEventArgs e)
     {

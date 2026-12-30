@@ -24,7 +24,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="20,12,20,20">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,10">
-                <Button Content="GitHub" Click="OpenGitHub" ToolTip="개발자 GitHub 열기" />
+                <Button Content="GitHub" Click="OpenGitHub" ToolTip="EKRadio GitHub 저장소 열기" />
                 <Button Content="로그" Click="OpenLog" ToolTip="로그 창 열기" Margin="8,0,0,0" />
             </StackPanel>
 
