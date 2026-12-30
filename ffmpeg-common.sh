@@ -1,9 +1,10 @@
 # 맥(build-ffmpeg.sh)과 윈도우(windows/build-ffmpeg.sh)가 함께 쓰는 ffmpeg 버전, 내려받기, 기능 목록. W에 소스를 받는다.
 FFMPEG=ffmpeg-9.1 LAME=lame-4.1
+sha256() { if command -v shasum >/dev/null; then shasum -a 256 "$@"; else sha256sum "$@"; fi; }  # MSYS2에는 shasum이 없다
 get() {  # 주소, sha256
   local file="$W/${1##*/}"
   [ -f "$file" ] || curl -fL --progress-bar -o "$file" "$1"
-  echo "$2  $file" | shasum -a 256 -c - || { rm "$file"; exit 1; }
+  echo "$2  $file" | sha256 -c - || { rm "$file"; exit 1; }
 }
 mkdir -p "$W"
 get https://ffmpeg.org/releases/$FFMPEG.tar.xz 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433

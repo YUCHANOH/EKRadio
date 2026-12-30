@@ -207,8 +207,9 @@ public partial class MainWindow : Window
         try
         {
             var url = await Core.Resolve(channel.Source);
-            await Task.Run(() => Speaker.Play(Ffmpeg, url, () => Detail($"{channel.Title} 앱에서 듣는 중"), Detail, stop), stop);
-            if (!stop.IsCancellationRequested) throw new RadioError("방송이 끊겼습니다.");
+            var played = false;
+            await Task.Run(() => Speaker.Play(Ffmpeg, url, () => { played = true; Detail($"{channel.Title} 앱에서 듣는 중"); }, Detail, stop), stop);
+            if (!stop.IsCancellationRequested) throw new RadioError(played ? "방송이 끊겼습니다." : "방송이 나오지 않습니다.");
         }
         catch (Exception error)  // 방송사 응답은 무엇이든 올 수 있다
         {

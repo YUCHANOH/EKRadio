@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace EKRadio;
 
@@ -9,6 +11,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;  // 가상머신 그래픽에서 아이콘이 깨졌다. 게임이 쓸 그래픽카드도 아낀다.
         running = new Mutex(false, "EKRadio", out var first);
         if (first) { new MainWindow().Show(); return; }
         MessageBox.Show("EKRadio가 이미 켜져 있습니다.", "EKRadio");
