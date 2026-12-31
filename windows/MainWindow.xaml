@@ -55,6 +55,14 @@
                             <TextBlock x:Name="FolderPath" Style="{StaticResource Note}" />
                         </StackPanel>
                     </DockPanel>
+                    <DockPanel Margin="0,6">
+                        <Button x:Name="UpdateButton" Content="업데이트 확인" Click="CheckOrInstall" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                        <TextBlock Text="&#xE946;" Style="{StaticResource RowIcon}" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock x:Name="VersionTitle" />
+                            <TextBlock x:Name="UpdateNote" Style="{StaticResource Note}" />
+                        </StackPanel>
+                    </DockPanel>
                 </StackPanel>
             </Border>
             <TextBlock Style="{StaticResource Note}" Margin="14,8,14,0">
@@ -66,53 +74,91 @@
                 <Button Content="기본 채널로 되돌리기" Click="ResetChannels" DockPanel.Dock="Right" />
                 <TextBlock x:Name="ChannelCount" FontWeight="SemiBold" VerticalAlignment="Center" />
             </DockPanel>
-            <Border Style="{StaticResource Card}">
-                <ItemsControl x:Name="ChannelList" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <DockPanel Margin="0,4">
-                                <CheckBox IsChecked="{Binding On, NotifyOnSourceUpdated=True}" SourceUpdated="ToggleChannel" AutomationProperties.Name="{Binding Name}" MinWidth="0" VerticalAlignment="Center" />
-                                <!-- 남색 로고가 많아 다크 모드에서도 흰 바탕을 쓴다 -->
-                                <Border Background="White" CornerRadius="6" Width="72" Height="28" Margin="8,0,12,0">
-                                    <Grid>
-                                        <TextBlock Text="&#xEC05;" Foreground="Gray" HorizontalAlignment="Center">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Logo}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <Image Source="{Binding Logo, TargetNullValue={x:Null}}" Margin="5,4" RenderOptions.BitmapScalingMode="HighQuality" />
-                                    </Grid>
-                                </Border>
-                                <Button Content="&#xE74D;" Click="DeleteChannel" Style="{StaticResource IconButton}" DockPanel.Dock="Right" ToolTip="삭제" AutomationProperties.Name="{Binding Name, StringFormat={}{0} 삭제}" />
-                                <Button Content="&#xE70F;" Click="EditChannel" Style="{StaticResource IconButton}" DockPanel.Dock="Right" ToolTip="수정" AutomationProperties.Name="{Binding Name, StringFormat={}{0} 수정}" />
-                                <Button Click="ToggleListening" DockPanel.Dock="Right">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
-                                            <Setter Property="Content" Value="&#xE768;" />
-                                            <Setter Property="ToolTip" Value="듣기" />
-                                            <Setter Property="AutomationProperties.Name" Value="{Binding Name, StringFormat={}{0} 듣기}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Listening}" Value="True">
-                                                    <Setter Property="Content" Value="&#xE71A;" />
-                                                    <Setter Property="ToolTip" Value="그만 듣기" />
-                                                    <Setter Property="AutomationProperties.Name" Value="{Binding Name, StringFormat={}{0} 그만 듣기}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
-                                <TextBlock Text="{Binding Freq}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            </DockPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </Border>
+            <CheckBox x:Name="OnlyOn" Content="선택한 채널만 보기" Click="ToggleOnlyOn" Margin="0,0,0,8" />
+            <ItemsControl x:Name="ChannelList" Focusable="False">
+                <ItemsControl.Resources>
+                    <DataTemplate x:Key="ChannelRow">
+                        <DockPanel Margin="0,4">
+                            <DockPanel.Style>
+                                <Style TargetType="DockPanel">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsChecked, ElementName=OnlyOn}" Value="True" />
+                                                <Condition Binding="{Binding On}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DockPanel.Style>
+                            <CheckBox IsChecked="{Binding On, NotifyOnSourceUpdated=True}" SourceUpdated="ToggleChannel" AutomationProperties.Name="{Binding Name}" MinWidth="0" VerticalAlignment="Center" />
+                            <!-- 남색 로고가 많아 다크 모드에서도 흰 바탕을 쓴다 -->
+                            <Border Background="White" CornerRadius="6" Width="72" Height="28" Margin="8,0,12,0">
+                                <Grid>
+                                    <TextBlock Text="&#xEC05;" Foreground="Gray" HorizontalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Logo}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <Image Source="{Binding Logo, TargetNullValue={x:Null}}" Margin="5,4" RenderOptions.BitmapScalingMode="HighQuality" />
+                                </Grid>
+                            </Border>
+                            <Button Content="&#xE74D;" Click="DeleteChannel" Style="{StaticResource IconButton}" DockPanel.Dock="Right" ToolTip="삭제" AutomationProperties.Name="{Binding Name, StringFormat={}{0} 삭제}" />
+                            <Button Content="&#xE70F;" Click="EditChannel" Style="{StaticResource IconButton}" DockPanel.Dock="Right" ToolTip="수정" AutomationProperties.Name="{Binding Name, StringFormat={}{0} 수정}" />
+                            <Button Click="ToggleListening" DockPanel.Dock="Right">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                        <Setter Property="Content" Value="&#xE768;" />
+                                        <Setter Property="ToolTip" Value="듣기" />
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding Name, StringFormat={}{0} 듣기}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Listening}" Value="True">
+                                                <Setter Property="Content" Value="&#xE71A;" />
+                                                <Setter Property="ToolTip" Value="그만 듣기" />
+                                                <Setter Property="AutomationProperties.Name" Value="{Binding Name, StringFormat={}{0} 그만 듣기}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <TextBlock Text="{Binding Freq}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.Resources>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Expander IsExpanded="{Binding Open}" Margin="0,0,0,8" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Name}">
+                            <Expander.Style>
+                                <Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsChecked, ElementName=OnlyOn}" Value="True" />
+                                                <Condition Binding="{Binding On}" Value="0" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Expander.Style>
+                            <Expander.Header>
+                                <DockPanel>
+                                    <TextBlock Text="{Binding Count}" Style="{StaticResource Note}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,8,0" />
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Expander.Header>
+                            <ItemsControl ItemsSource="{Binding Channels}" ItemTemplate="{StaticResource ChannelRow}" Focusable="False" />
+                        </Expander>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </StackPanel>
     </ScrollViewer>
 </Window>

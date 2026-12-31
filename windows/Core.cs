@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -13,6 +15,8 @@ namespace EKRadio;
 
 public class RadioError(string message) : Exception(message);
 
+public record Update(string Version, string Url, string Sha256);
+
 public class Channel : INotifyPropertyChanged
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
@@ -20,10 +24,17 @@ public class Channel : INotifyPropertyChanged
     public string Freq { get; set; } = "";
     public string Genre { get; set; } = "Variety";
     public string Source { get; set; } = "";  // "https://…" 또는 방송사가 주소를 발급하는 채널은 "kbs:21" 형태
-    public bool On { get; set; } = true;
+    public string? Region { get; set; }  // 직접 추가한 채널에는 없다
+    [JsonPropertyName("logo")] public string? LogoName { get; set; }  // logos 폴더의 파일 이름. 없으면 Id와 같은 이름을 찾는다
+    bool on = true;
+    public bool On
+    {
+        get => on;
+        set { on = value; PropertyChanged?.Invoke(this, new(nameof(On))); }
+    }
 
     [JsonIgnore] public string Title => $"{Name} {Freq}".Trim();
-    [JsonIgnore] public string? Logo => Path.Combine(AppContext.BaseDirectory, "logos", Id + ".png") is var file && File.Exists(file) ? file : null;
+    [JsonIgnore] public string? Logo => Path.Combine(AppContext.BaseDirectory, "logos", (LogoName ?? Id) + ".png") is var file && File.Exists(file) ? file : null;
 
     bool listening;
     [JsonIgnore]
@@ -43,6 +54,15 @@ public class Channel : INotifyPropertyChanged
 
     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     public static List<Channel> Load(string file) => JsonSerializer.Deserialize<List<Channel>>(File.ReadAllText(file), Json)!;
+
+    /// <summary>1.2까지 저장된 목록에는 지역이 없다. 지역을 채우고 그 뒤에 생긴 채널(기본으로 꺼져 있다)을 더한다.</summary>
+    public static List<Channel> AddRegions(List<Channel> saved, List<Channel> defaults)
+    {
+        if (saved.Any(c => c.Region is not null)) return saved;
+        foreach (var channel in saved) channel.Region = defaults.Find(c => c.Id == channel.Id)?.Region;
+        return [.. saved, .. defaults.Where(c => !c.On && saved.All(s => s.Id != c.Id))];
+    }
+
     public static void Save(string file, IEnumerable<Channel> channels)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -67,6 +87,37 @@ public static class Core
     public static bool IsWebAddress(string address) =>
         Uri.TryCreate(address.Trim(), UriKind.Absolute, out var url) && url.Scheme is "http" or "https" && url.Host != "";
 
+    /// <summary>GitHub 최신 릴리스가 지금 버전보다 새것이고 윈도우용 설치 파일이 있으면 알려 준다.</summary>
+    public static Update? NewerRelease(string json, string current)
+    {
+        using var release = JsonDocument.Parse(json);
+        var version = release.RootElement.GetProperty("tag_name").GetString()!.TrimStart('v');
+        if (Version.Parse(version) <= Version.Parse(current)) return null;
+        foreach (var asset in release.RootElement.GetProperty("assets").EnumerateArray())
+            if (asset.GetProperty("name").GetString()!.EndsWith("-Setup.exe"))
+                return new Update(version, asset.GetProperty("browser_download_url").GetString()!, (asset.GetProperty("digest").GetString() ?? "").Replace("sha256:", ""));
+        return null;
+    }
+
+    public static async Task<Update?> FindUpdate(string current) =>
+        NewerRelease(await Http.GetStringAsync("https://api.github.com/repos/YUCHANOH/EKRadio/releases/latest"), current);
+
+    public static byte[] Verified(byte[] data, string sha256) =>
+        Convert.ToHexString(SHA256.HashData(data)).Equals(sha256, StringComparison.OrdinalIgnoreCase) ? data : throw new RadioError("받은 파일이 원본과 다릅니다");
+
+    /// <summary>설치 파일을 받아 GitHub가 알려 준 SHA-256과 같을 때만 저장한다.</summary>
+    public static async Task<string> Download(Update update)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        var file = Path.Combine(Path.GetTempPath(), $"EKRadio-{update.Version}-Setup.exe");
+        await File.WriteAllBytesAsync(file, Verified(await http.GetByteArrayAsync(update.Url), update.Sha256));
+        return file;
+    }
+
+    /// <summary>부산MBC 방송 주소에 들어가는 오늘 날짜(한국 시간 yyMMdd). 숫자마다 정해진 글자로 바뀐다.</summary>
+    public static string BusanDate(DateTimeOffset now) =>
+        string.Concat(now.ToOffset(TimeSpan.FromHours(9)).ToString("yyMMdd", CultureInfo.InvariantCulture).Select(d => "qhsagbjcpd"[d - '0']));
+
     /// <summary>채널의 Source를 재생할 주소로 바꾼다. KBS, MBC, SBS는 만료되는 주소를 주므로 매번 새로 받는다.</summary>
     public static async Task<string> Resolve(string source)
     {
@@ -76,10 +127,12 @@ public static class Core
         {
             using var json = JsonDocument.Parse(await Http.GetStringAsync($"https://cfpwwwapi.kbs.co.kr/api/v1/landing/live/channel_code/{code}"));
             address = json.RootElement.GetProperty("channel_item").EnumerateArray()
-                .First(i => i.GetProperty("media_type").GetString() == "radio").GetProperty("service_url").GetString()!;
+                .First(i => i.GetProperty("media_type").GetString() is "radio" or "local").GetProperty("service_url").GetString()!;
         }
         else if (source.StartsWith("mbc:"))
             address = await Http.GetStringAsync($"https://sminiplay.imbc.com/aacplay.ashx?agent=webapp&channel={code}");
+        else if (source.StartsWith("bsmbc:"))
+            address = $"https://brook.bsmbc.com/live/BusanMBC_{code}_onairstream.{BusanDate(DateTimeOffset.UtcNow)}/playlist.m3u8";
         else if (source.StartsWith("sbs:"))
             address = await Http.GetStringAsync($"https://apis.sbs.co.kr/play-api/1.0/livestream/{code}?protocol=hls&ssl=Y");
         address = address.Trim();

@@ -9,6 +9,12 @@ let channelFile = support.appending(path: "EKRadio/channels.json")
 let defaultGameFolder = support.appending(path: "Euro Truck Simulator 2")
 let defaultChannelFile = Bundle.main.url(forResource: "channels", withExtension: "json")!
 
+let ownRegion = "직접 추가"
+
+extension Channel {
+    var group: String { region ?? ownRegion }
+}
+
 final class Radio: ObservableObject {
     @Published var channels: [Channel] {
         didSet {
@@ -22,8 +28,13 @@ final class Radio: ObservableObject {
     @Published var gameNote = "유로트럭 라디오 목록에 아래에서 켠 채널을 넣습니다."
     @Published var customGameFolder = UserDefaults.standard.string(forKey: "gameFolder")
     @Published var listening: String?  // 앱에서 듣고 있는 채널의 id
+    @Published var openRegions: Set<String>  // 화면에 펼쳐 둔 지역
     @Published var listenError: String?
     @Published var log: [String] = []
+    @Published var update: Update?  // 설치할 수 있는 새 버전
+    @Published var updateNote = ""
+    @Published var updating = false  // 확인하거나 받는 중
+    let version = Bundle.main.infoDictionary!["CFBundleShortVersionString"] as! String
     private static let radioHint = "게임하는 동안 켜 두세요. 이 창을 닫으면 함께 꺼집니다."
     private let player = AVPlayer()
     private var playerWatch: [NSKeyValueObservation] = []
@@ -34,8 +45,12 @@ final class Radio: ObservableObject {
         detail: { text in DispatchQueue.main.async { self.write(text) } })
 
     init() {
-        channels = Self.load(channelFile) ?? Self.load(defaultChannelFile)!
+        let defaults = Self.load(defaultChannelFile)!
+        let channels = Self.load(channelFile).map { addRegions($0, defaults) } ?? defaults
+        self.channels = channels
+        openRegions = Set(channels.filter(\.on).map(\.group))
         refreshInstalled()
+        checkUpdate()
     }
 
     private static func load(_ url: URL) -> [Channel]? {
@@ -73,8 +88,48 @@ final class Radio: ObservableObject {
 
     func resetChannels() { channels = Self.load(defaultChannelFile)! }
 
+    /// 지역 이름. 목록에 나온 순서대로, 직접 추가한 채널은 맨 뒤.
+    var regions: [String] {
+        let names = channels.map(\.group).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return names.filter { $0 != ownRegion } + names.filter { $0 == ownRegion }
+    }
+
+    func turn(_ channel: Channel, on: Bool) {
+        if let i = channels.firstIndex(where: { $0.id == channel.id }) { channels[i].on = on }
+    }
+
     func refreshInstalled() {
         installed = (try? String(contentsOf: gameList, encoding: .utf8))?.contains("\"\(relayAddress)") ?? false
+    }
+
+    func checkUpdate() {
+        inBackground("새 버전을 확인하는 중…", failed: "새 버전을 확인하지 못했습니다.") { try findUpdate(current: self.version) } then: { update in
+            self.update = update
+            self.updateNote = update == nil ? "최신 버전입니다." : "업데이트를 누르면 설치 파일을 받아 열고 EKRadio를 끕니다."
+        }
+    }
+
+    func install(_ update: Update) {
+        inBackground("새 버전 \(update.version) 받는 중…", failed: "업데이트하지 못했습니다.") { try download(update) } then: { file in
+            NSWorkspace.shared.open(file, configuration: .init()) { _, error in
+                DispatchQueue.main.async {
+                    if let error { self.updateNote = "설치 파일을 열지 못했습니다. \(error.localizedDescription)" } else { NSApp.terminate(nil) }
+                }
+            }
+        }
+    }
+
+    private func inBackground<T>(_ note: String, failed: String, _ work: @escaping () throws -> T, then: @escaping (T) -> Void) {
+        updating = true
+        updateNote = note
+        DispatchQueue.global().async {
+            let result = Result { try work() }
+            DispatchQueue.main.async {
+                self.updating = false
+                do { then(try result.get()) } catch { self.updateNote = "\(failed) \(error.localizedDescription)" }
+                self.write("버전 \(self.version): \(self.updateNote)")
+            }
+        }
     }
 
     func updateGame(install: Bool, done: String) {
@@ -151,6 +206,7 @@ struct ContentView: View {
     @State private var editing: Channel?
     @State private var deleting: Channel?
     @State private var resetting = false
+    @AppStorage("onlyOn") private var onlyOn = false
 
     var body: some View {
         Form {
@@ -179,6 +235,19 @@ struct ContentView: View {
                           systemImage: radio.gameFound ? "folder" : "questionmark.folder")
                     Text((radio.gameFolder.path as NSString).abbreviatingWithTildeInPath).textSelection(.enabled)
                 }
+                LabeledContent {
+                    Group {
+                        if let update = radio.update {
+                            Button("업데이트") { radio.install(update) }.buttonStyle(.borderedProminent)
+                        } else {
+                            Button("업데이트 확인") { radio.checkUpdate() }
+                        }
+                    }
+                    .disabled(radio.updating)
+                } label: {
+                    Label("버전 \(radio.version)" + (radio.update.map { " → 새 버전 \($0.version)" } ?? ""), systemImage: radio.update == nil ? "info.circle" : "arrow.down.circle")
+                    Text(radio.updateNote)
+                }
             } footer: {
                 Text("""
                     맥 기본 위치: ~/Library/Application Support/Euro Truck Simulator 2
@@ -188,30 +257,33 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Section {
-                ForEach($radio.channels) { $channel in
-                    HStack {
-                        Toggle(channel.name, isOn: $channel.on).labelsHidden().toggleStyle(.checkbox)
-                        Logo(id: channel.id)
-                        Text(channel.name).foregroundStyle(channel.on ? .primary : .secondary)
-                        Spacer()
-                        Text(channel.freq).monospacedDigit().foregroundStyle(.secondary)
-                        let on = radio.listening == channel.id
-                        Button(on ? "\(channel.name) 그만 듣기" : "\(channel.name) 듣기", systemImage: on ? "stop.fill" : "play.fill") {
-                            on ? radio.stopListening() : radio.listen(channel)
-                        }
-                        .foregroundStyle(on ? Color.accentColor : .primary)
-                        Button("\(channel.name) 수정", systemImage: "pencil") { editing = channel }
-                        Button("\(channel.name) 삭제", systemImage: "trash") { deleting = channel }
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                }
+                Toggle("선택한 채널만 보기", isOn: $onlyOn).toggleStyle(.switch)
             } header: {
                 HStack {
                     Text("채널 \(radio.channels.filter(\.on).count)개 켜짐")
                     Spacer()
                     Button("기본 채널로 되돌리기") { resetting = true }
                     Button("채널 추가") { editing = Channel() }
+                }
+            }
+            ForEach(radio.regions, id: \.self) { region in
+                let all = radio.channels.filter { $0.group == region }, on = all.filter(\.on)
+                if !onlyOn {
+                    Section {
+                        let open = radio.openRegions.contains(region)
+                        Button { radio.openRegions.formSymmetricDifference([region]) } label: {
+                            HStack {
+                                Image(systemName: "chevron.right").rotationEffect(.degrees(open ? 90 : 0)).frame(width: 12)
+                                RegionTitle(name: region, on: on.count, all: all.count)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(open ? "펼침" : "접힘")
+                        if open { rows(all) }
+                    }
+                } else if !on.isEmpty {
+                    Section { rows(on) } header: { RegionTitle(name: region, on: on.count, all: all.count) }
                 }
             }
         }
@@ -236,6 +308,7 @@ struct ContentView: View {
                     radio.channels[i] = edited
                 } else {
                     radio.channels.append(edited)
+                    radio.openRegions.insert(edited.group)
                 }
             }
         }
@@ -248,14 +321,48 @@ struct ContentView: View {
             Text("직접 추가하거나 고친 채널이 사라집니다.")
         }
     }
+
+    private func rows(_ channels: [Channel]) -> some View {
+        ForEach(channels) { channel in
+            HStack {
+                Toggle(channel.name, isOn: .init(get: { channel.on }, set: { radio.turn(channel, on: $0) })).labelsHidden().toggleStyle(.checkbox)
+                Logo(name: channel.logo ?? channel.id)
+                Text(channel.name).foregroundStyle(channel.on ? .primary : .secondary)
+                Spacer()
+                Text(channel.freq).monospacedDigit().foregroundStyle(.secondary)
+                let on = radio.listening == channel.id
+                Button(on ? "\(channel.name) 그만 듣기" : "\(channel.name) 듣기", systemImage: on ? "stop.fill" : "play.fill") {
+                    on ? radio.stopListening() : radio.listen(channel)
+                }
+                .foregroundStyle(on ? Color.accentColor : .primary)
+                Button("\(channel.name) 수정", systemImage: "pencil") { editing = channel }
+                Button("\(channel.name) 삭제", systemImage: "trash") { deleting = channel }
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+        }
+    }
+}
+
+struct RegionTitle: View {
+    let name: String
+    let on, all: Int
+
+    var body: some View {
+        HStack {
+            Text(name).fontWeight(.semibold)
+            Spacer()
+            Text("\(all)개 중 \(on)개 켜짐").font(.callout).foregroundStyle(.secondary)
+        }
+    }
 }
 
 struct Logo: View {
-    let id: String
+    let name: String
 
     var body: some View {
         Group {
-            if let url = Bundle.main.url(forResource: id, withExtension: "png", subdirectory: "logos"), let image = NSImage(contentsOf: url) {
+            if let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "logos"), let image = NSImage(contentsOf: url) {
                 Image(nsImage: image).resizable().scaledToFit().padding(.horizontal, 5).padding(.vertical, 4)
             } else {
                 Image(systemName: "radio").foregroundStyle(.gray)
@@ -300,7 +407,7 @@ struct Editor: View {
         _channel = State(initialValue: channel)
         self.save = save
         isNew = channel.name.isEmpty
-        official = ["kbs:", "mbc:", "sbs:"].contains { channel.source.hasPrefix($0) }
+        official = ["kbs:", "mbc:", "sbs:", "bsmbc:"].contains { channel.source.hasPrefix($0) }
     }
 
     private var valid: Bool {

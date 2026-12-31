@@ -2,7 +2,7 @@
 # build/EKRadio.app과 설치 프로그램 build/EKRadio-<버전>.pkg를 만듭니다. Xcode 명령어 도구가 필요합니다.
 set -e
 cd "${0:A:h}"
-VERSION=1.2
+VERSION=1.3
 [ -x build/ffmpeg ] || ./build-ffmpeg.sh
 APP="build/pkg/EKRadio.app"
 rm -rf build/pkg

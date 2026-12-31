@@ -17,4 +17,10 @@ public partial class App : Application
         MessageBox.Show("EKRadio가 이미 켜져 있습니다.", "EKRadio");
         Shutdown();
     }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        running?.Dispose();  // 업데이트할 때 설치 프로그램이 앱이 아직 켜져 있다고 막지 않게 먼저 놓는다
+        base.OnExit(e);
+    }
 }

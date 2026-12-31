@@ -57,6 +57,8 @@ function Press($name) {
     else { $null = [Win]::PostMessage($e.Current.NativeWindowHandle, 0xF5, 0, 0) }  # 윈도우 기본 알림 창의 버튼: BM_CLICK
 }
 function Fill($name, $text) { (Need $name).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+function Toggle($name) { (Need $name).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
+function Seen($name) { ($e = Find $name 1) -and $e.Current.BoundingRectangle.Width -gt 0 }
 function Uninstall { Start-Process "$(Split-Path $exe)\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait; Start-Sleep 3 }
 function Converters { @(Get-Process ffmpeg -ErrorAction Ignore).Count }
 function Text($file) { [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($file)) }
@@ -78,18 +80,29 @@ try {
     $env:DOTNET_ROOT = 'C:\none'  # 설치된 .NET 없이도 실행되는지
     $app = Start-Process $exe -PassThru
     $null = Need '라디오 꺼짐'; $null = Need '유로트럭 폴더 (자동 감지됨)'; $null = Need '채널 16개 켜짐'
+    $null = Need "버전 $((Get-Item $exe).VersionInfo.ProductVersion)"; $null = Need '업데이트 확인'
     Shot '2-main'
     Press '시작'; $null = Need '라디오 켜짐'
     Press '설치'; $null = Need '게임에 설치됨'
     Check ((Text $list).Contains(' stream_data: 17')) '게임 목록에 16개 추가'
-    (Need 'KBS 3라디오').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); $null = Need '채널 15개 켜짐'
+    Toggle 'KBS 3라디오'; $null = Need '채널 15개 켜짐'
     Check (-not (Text $list).Contains('/kbs-3radio|')) '끈 채널은 게임 목록에서 빠짐'
 
-    # 모든 채널을 게임처럼 받아 본다. 해외 서버라 막는 방송사가 있을 수 있어 결과만 적는다.
-    $ids = (Get-Content "$(Split-Path $exe)\channels.json" -Raw | ConvertFrom-Json).id
+    # 다른 지역 채널을 섞어 켜고, 선택한 채널만 본다
+    (Need '부산광역시').GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Toggle '부산MBC FM4U'; $null = Need '채널 16개 켜짐'
+    Check ((Text $list).Contains('/mbc-busan-fm4u|') -and (Text $list).Contains('/kbs-1radio|')) '여러 지역을 섞어 게임 목록에 넣음'
+    Check ((Seen '부산MBC 표준FM') -and (Seen '대구광역시')) '전체 보기'; Shot '2-region'
+    Toggle '선택한 채널만 보기'; Start-Sleep 1
+    Check ((Seen '부산MBC FM4U') -and -not (Seen '부산MBC 표준FM') -and -not (Seen '대구광역시')) '선택한 채널만 보기'; Shot '2-only-on'
+    Toggle '선택한 채널만 보기'; Toggle '부산MBC FM4U'; $null = Need '채널 15개 켜짐'
+
+    # 처음부터 켜진 채널과 지역마다 한 채널씩 게임처럼 받아 본다. 해외 서버라 막는 방송사가 있을 수 있어 결과만 적는다.
+    $all = Get-Content "$(Split-Path $exe)\channels.json" -Raw | ConvertFrom-Json
+    $ids = @($all | Where-Object on) + @($all | Where-Object { -not $_.on } | Group-Object region | ForEach-Object { $_.Group[0] }) | ForEach-Object id
     $ids | ForEach-Object -Parallel { curl.exe -s -m 15 -o "$using:temp\$_.mp3" "http://127.0.0.1:18951/$_" } -ThrottleLimit 4
     $heard = $ids | Where-Object { (Test-Path "$temp\$_.mp3") -and (Get-Item "$temp\$_.mp3").Length -gt 50000 }
-    Write-Host "들린 채널 $(@($heard).Count)/16: $heard"; Write-Host "안 들린 채널: $($ids | Where-Object { $_ -notin $heard })"
+    Write-Host "들린 채널 $(@($heard).Count)/$(@($ids).Count): $heard"; Write-Host "안 들린 채널: $($ids | Where-Object { $_ -notin $heard })"
     Check (@($heard).Count -gt 0) '중계로 방송이 나옴'
     for ($i = 0; $i -lt 40 -and (Converters); $i++) { Start-Sleep -Milliseconds 500 }
     Check (-not (Converters)) '듣기를 끝내면 변환 프로그램도 꺼짐'

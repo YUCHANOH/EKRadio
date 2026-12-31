@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -6,22 +6,38 @@ using Microsoft.Win32;
 
 namespace EKRadio;
 
+/// <summary>화면에서 한 지역으로 묶인 채널들</summary>
+public class Region(string name, List<Channel> channels) : INotifyPropertyChanged
+{
+    public const string Own = "직접 추가";
+    public string Name => name;
+    public List<Channel> Channels => channels;
+    public bool Open { get; set; }
+    public int On => channels.Count(c => c.On);
+    public string Count => $"{channels.Count}개 중 {On}개 켜짐";
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public void Refresh() => PropertyChanged?.Invoke(this, new(null));
+}
+
 public partial class MainWindow : Window
 {
     const string RadioHint = "게임하는 동안 켜 두세요. 이 창을 닫으면 함께 꺼집니다.";
     static readonly string Support = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EKRadio");
-    static readonly string ChannelFile = Path.Combine(Support, "channels.json"), FolderFile = Path.Combine(Support, "folder.txt");
+    static readonly string ChannelFile = Path.Combine(Support, "channels.json"), FolderFile = Path.Combine(Support, "folder.txt"), OnlyOnFile = Path.Combine(Support, "only-on.txt");
     static readonly string DefaultChannelFile = Path.Combine(AppContext.BaseDirectory, "channels.json");
     static readonly string Ffmpeg = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
     // 윈도우에서 유로트럭 2가 쓰는 폴더. 문서 폴더를 OneDrive 등으로 옮겼어도 윈도우가 실제 위치를 알려 준다.
     static readonly string DefaultGameFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Euro Truck Simulator 2");
 
-    readonly ObservableCollection<Channel> channels;
+    readonly List<Channel> channels;
+    List<Region> regions = [];
     readonly Relay relay;
     readonly List<string> log = [];
     LogWindow? logWindow;
     string? customGameFolder;
     bool running, installed;
+    static readonly string AppVersion = FileVersionInfo.GetVersionInfo(Environment.ProcessPath!).ProductVersion!;
+    Update? update;  // 설치할 수 있는 새 버전
     string? listening;  // 앱에서 듣고 있는 채널의 id
     CancellationTokenSource listenStop = new();
 
@@ -31,20 +47,80 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-        channels = new(LoadChannels());
-        ChannelList.ItemsSource = channels;
+        channels = LoadChannels();
+        OnlyOn.IsChecked = File.Exists(OnlyOnFile);
+        ShowChannels();
+        foreach (var region in regions) region.Open = region.On > 0;
         try { customGameFolder = File.ReadAllText(FolderFile); } catch (IOException) { }  // 지정한 적 없음
         relay = new Relay(Ffmpeg, id => Dispatcher.Invoke(() => channels.FirstOrDefault(c => c.Id == id)?.Copy()),
             text => Dispatcher.BeginInvoke(() => { if (running) RadioNote.Text = text; Write(text); }), Detail);
         RadioNote.Text = RadioHint;
         Refresh();
+        VersionTitle.Text = $"버전 {AppVersion}";
+        _ = CheckUpdate();
         Closed += (_, _) => { StopListening(); relay.Stop(); };
+    }
+
+    async Task CheckUpdate()
+    {
+        UpdateButton.IsEnabled = false;
+        UpdateNote.Text = "새 버전을 확인하는 중…";
+        try
+        {
+            update = await Core.FindUpdate(AppVersion);
+            UpdateNote.Text = update is null ? "최신 버전입니다." : "업데이트를 누르면 설치 파일을 받아 열고 EKRadio를 끕니다.";
+        }
+        catch (Exception e) { UpdateNote.Text = $"새 버전을 확인하지 못했습니다. {e.Message}"; }  // 인터넷이나 GitHub 응답은 무엇이든 될 수 있다
+        VersionTitle.Text = $"버전 {AppVersion}" + (update is null ? "" : $" → 새 버전 {update.Version}");
+        UpdateButton.Content = update is null ? "업데이트 확인" : "업데이트";
+        UpdateButton.IsEnabled = true;
+        Write($"{VersionTitle.Text}: {UpdateNote.Text}");
+    }
+
+    async void CheckOrInstall(object sender, RoutedEventArgs e)
+    {
+        if (update is null) { await CheckUpdate(); return; }
+        UpdateButton.IsEnabled = false;
+        UpdateNote.Text = $"새 버전 {update.Version} 받는 중…";
+        try
+        {
+            var file = await Core.Download(update);
+            Application.Current.Exit += (_, _) => Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+            Application.Current.Shutdown();
+        }
+        catch (Exception error)
+        {
+            UpdateNote.Text = $"업데이트하지 못했습니다. {error.Message}";
+            UpdateButton.IsEnabled = true;
+            Write(UpdateNote.Text);
+        }
     }
 
     static List<Channel> LoadChannels()
     {
-        try { return Channel.Load(ChannelFile); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return Channel.Load(DefaultChannelFile); }
+        var defaults = Channel.Load(DefaultChannelFile);
+        try { return Channel.AddRegions(Channel.Load(ChannelFile), defaults); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return defaults; }
+    }
+
+    /// <summary>채널을 지역별로 묶어 보인다. 목록에 나온 순서대로, 직접 추가한 채널은 맨 뒤. 펼쳐 둔 지역은 그대로 둔다.</summary>
+    void ShowChannels()
+    {
+        var open = regions.Where(r => r.Open).Select(r => r.Name).ToHashSet();
+        regions = channels.GroupBy(c => c.Region ?? Region.Own).OrderBy(g => g.Key == Region.Own)
+            .Select(g => new Region(g.Key, [.. g]) { Open = open.Contains(g.Key) }).ToList();
+        ChannelList.ItemsSource = regions;
+    }
+
+    void ToggleOnlyOn(object sender, RoutedEventArgs e)
+    {
+        foreach (var region in regions.Where(r => r.On > 0)) { region.Open = true; region.Refresh(); }
+        try
+        {
+            Directory.CreateDirectory(Support);
+            if (OnlyOn.IsChecked == true) File.WriteAllText(OnlyOnFile, ""); else File.Delete(OnlyOnFile);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Write($"보기 설정을 저장하지 못했습니다: {error.Message}"); }
     }
 
     void Detail(string text) => Dispatcher.BeginInvoke(() => Write(text));
@@ -70,6 +146,7 @@ public partial class MainWindow : Window
         FolderPath.Text = GameFolder;
         AutoButton.Visibility = customGameFolder is null ? Visibility.Collapsed : Visibility.Visible;
         ChannelCount.Text = $"채널 {channels.Count(c => c.On)}개 켜짐";
+        foreach (var region in regions) region.Refresh();
     }
 
     void ToggleRadio(object sender, RoutedEventArgs e)
@@ -163,6 +240,8 @@ public partial class MainWindow : Window
         if (editor.ShowDialog() != true) return;
         var i = channels.IndexOf(channel);
         if (i < 0) channels.Add(editor.Channel); else channels[i] = editor.Channel;
+        ShowChannels();
+        if (i < 0) regions[^1].Open = true;
         ChannelsChanged();
     }
 
@@ -174,6 +253,7 @@ public partial class MainWindow : Window
         var channel = Clicked(sender);
         if (!Confirm($"{channel.Name} 채널을 삭제할까요?")) return;
         channels.Remove(channel);
+        ShowChannels();
         ChannelsChanged();
     }
 
@@ -181,7 +261,8 @@ public partial class MainWindow : Window
     {
         if (!Confirm("기본 채널로 되돌릴까요?\n직접 추가하거나 고친 채널이 사라집니다.")) return;
         channels.Clear();
-        foreach (var channel in Channel.Load(DefaultChannelFile)) channels.Add(channel);
+        channels.AddRange(Channel.Load(DefaultChannelFile));
+        ShowChannels();
         ChannelsChanged();
     }
 

@@ -10,7 +10,7 @@ public partial class Editor : Window
     public Editor(Channel channel)
     {
         Channel = channel;
-        official = new[] { "kbs:", "mbc:", "sbs:" }.Any(channel.Source.StartsWith);
+        official = new[] { "kbs:", "mbc:", "sbs:", "bsmbc:" }.Any(channel.Source.StartsWith);
         InitializeComponent();
         DataContext = channel;
         var isNew = channel.Name == "";

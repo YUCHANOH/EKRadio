@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 struct Channel: Codable, Identifiable, Equatable {
@@ -6,9 +7,22 @@ struct Channel: Codable, Identifiable, Equatable {
     var freq = ""
     var genre = "Variety"
     var source = ""  // "https://…" 또는 방송사가 주소를 발급하는 채널은 "kbs:21" 형태
+    var region: String?  // 직접 추가한 채널에는 없다
+    var logo: String?  // logos 폴더의 파일 이름. 없으면 id와 같은 이름을 찾는다
     var on = true
 
     var title: String { "\(name) \(freq)".trimmed }
+}
+
+/// 1.2까지 저장된 목록에는 지역이 없다. 지역을 채우고 그 뒤에 생긴 채널(기본으로 꺼져 있다)을 더한다.
+func addRegions(_ saved: [Channel], _ defaults: [Channel]) -> [Channel] {
+    if saved.contains(where: { $0.region != nil }) { return saved }
+    let old = saved.map { channel in
+        var channel = channel
+        channel.region = defaults.first { $0.id == channel.id }?.region
+        return channel
+    }
+    return old + defaults.filter { new in !new.on && !saved.contains { $0.id == new.id } }
 }
 
 struct RadioError: LocalizedError {
@@ -22,6 +36,46 @@ extension String {
 
 let port: UInt16 = 18951
 let relayAddress = "http://127.0.0.1:\(port)/"
+
+// MARK: 업데이트
+
+struct Update: Equatable {
+    let version: String
+    let url: URL
+    let sha256: String
+}
+
+/// GitHub 최신 릴리스가 지금 버전보다 새것이고 이 컴퓨터용 설치 파일이 있으면 알려 준다.
+func newerRelease(_ json: Data, than current: String, file suffix: String) throws -> Update? {
+    struct Release: Decodable {
+        struct Asset: Decodable { let name: String; let browser_download_url: URL; let digest: String? }
+        let tag_name: String
+        let assets: [Asset]
+    }
+    let release = try JSONDecoder().decode(Release.self, from: json)
+    let version = String(release.tag_name.trimmingPrefix("v"))
+    guard version.compare(current, options: .numeric) == .orderedDescending,
+          let asset = release.assets.first(where: { $0.name.hasSuffix(suffix) }) else { return nil }
+    return Update(version: version, url: asset.browser_download_url, sha256: String((asset.digest ?? "").trimmingPrefix("sha256:")))
+}
+
+/// 메인 스레드에서 부르지 말 것.
+func findUpdate(current: String) throws -> Update? {
+    try newerRelease(fetch("https://api.github.com/repos/YUCHANOH/EKRadio/releases/latest"), than: current, file: ".pkg")
+}
+
+func verified(_ data: Data, sha256: String) throws -> Data {
+    guard SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == sha256 else { throw RadioError("받은 파일이 원본과 다릅니다") }
+    return data
+}
+
+/// 설치 파일을 받아 GitHub가 알려 준 SHA-256과 같을 때만 저장한다. 메인 스레드에서 부르지 말 것.
+func download(_ update: Update) throws -> URL {
+    let data = try verified(fetch(update.url.absoluteString), sha256: update.sha256)
+    let file = FileManager.default.temporaryDirectory.appending(path: "EKRadio-\(update.version).pkg")
+    try data.write(to: file, options: .atomic)
+    return file
+}
 
 // MARK: 방송 주소
 
@@ -42,6 +96,12 @@ private func fetch(_ address: String) throws -> Data {
     return try result.get()
 }
 
+/// 부산MBC 방송 주소에 들어가는 오늘 날짜(한국 시간 yyMMdd). 숫자마다 정해진 글자로 바뀐다.
+func busanDate(_ now: Date = .now) -> String {
+    let day = Date.ISO8601FormatStyle(dateSeparator: .omitted, timeZone: TimeZone(identifier: "Asia/Seoul")!).year().month().day().format(now)
+    return String(day.dropFirst(2).map { Array("qhsagbjcpd")[$0.wholeNumberValue!] })
+}
+
 /// 채널의 source를 재생할 주소로 바꾼다. KBS, MBC, SBS는 만료되는 주소를 주므로 매번 새로 받는다. 메인 스레드에서 부르지 말 것.
 func resolve(_ source: String) throws -> URL {
     struct KBS: Decodable {
@@ -52,9 +112,11 @@ func resolve(_ source: String) throws -> URL {
     var address = source
     if source.hasPrefix("kbs:") {
         let data = try fetch("https://cfpwwwapi.kbs.co.kr/api/v1/landing/live/channel_code/\(code)")
-        address = try JSONDecoder().decode(KBS.self, from: data).channel_item.first { $0.media_type == "radio" }?.service_url ?? ""
+        address = try JSONDecoder().decode(KBS.self, from: data).channel_item.first { ["radio", "local"].contains($0.media_type) }?.service_url ?? ""  // local은 지역국
     } else if source.hasPrefix("mbc:") {
         address = String(decoding: try fetch("https://sminiplay.imbc.com/aacplay.ashx?agent=webapp&channel=\(code)"), as: UTF8.self)
+    } else if source.hasPrefix("bsmbc:") {
+        address = "https://brook.bsmbc.com/live/BusanMBC_\(code)_onairstream.\(busanDate())/playlist.m3u8"
     } else if source.hasPrefix("sbs:") {
         address = String(decoding: try fetch("https://apis.sbs.co.kr/play-api/1.0/livestream/\(code)?protocol=hls&ssl=Y"), as: UTF8.self)
     }
